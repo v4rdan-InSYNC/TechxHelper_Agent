@@ -35,21 +35,19 @@
 
 
 
+
 import os
 from dotenv import load_dotenv
 from google import genai
 
-from tools.file_tools import create_file
+from tools.file_tools import create_file, read_file, list_files
 
-# Load API key
 load_dotenv()
 api_key = os.getenv("GEMINI_API_KEY")
 
 client = genai.Client(api_key=api_key)
 
 MODEL = "gemini-3.5-flash-lite"
-
-# Tell Gemini which tool is available
 tools = [
     {
         "type": "function",
@@ -60,43 +58,67 @@ tools = [
             "properties": {
                 "filename": {
                     "type": "string",
-                    "description": "Name of the file to create"
+                    "description": "Name of the file"
                 },
                 "content": {
                     "type": "string",
-                    "description": "Content to write inside the file"
+                    "description": "Content of the file"
                 }
             },
             "required": ["filename", "content"]
         }
+    },
+    {
+        "type": "function",
+        "name": "read_file",
+        "description": "Reads the contents of an existing workspace file.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "filename": {
+                    "type": "string",
+                    "description": "Name of the file to read"
+                }
+            },
+            "required": ["filename"]
+        }
+    },
+    {
+        "type": "function",
+        "name": "list_files",
+        "description": "Lists all files inside the workspace.",
+        "parameters": {
+            "type": "object",
+            "properties": {},
+            "required": []
+        }
     }
 ]
 
-# Connect the tool name to the actual Python function
 available_functions = {
-    "create_file": create_file
+    "create_file": create_file,
+    "read_file": read_file,
+    "list_files": list_files
 }
 
 print("================================")
-print("          Hello Sir")
+print("          DEVTEAM AI")
 print("================================")
 
 user_request = input("\nWhat should I do? ")
 
-# Ask Gemini to decide whether to use the tool
 interaction = client.interactions.create(
     model=MODEL,
     input=user_request,
     system_instruction=(
-        "You are DevTeam AI. "
-        "Use the create_file tool when the user explicitly requests "
-        "creating a file. Never claim a file was created unless "
-        "the tool returns success."
+        "You are DevTeam AI, a software development assistant. "
+        "Use the appropriate tools when the user requests file "
+        "creation, reading, or listing. "
+        "Never claim a tool succeeded unless its result confirms success."
     ),
     tools=tools
 )
 
-# Check whether Gemini requested a function
 tool_results = []
 
 for step in interaction.steps or []:
@@ -119,10 +141,9 @@ for step in interaction.steps or []:
             "type": "function_result",
             "name": step.name,
             "call_id": step.id,
-            "result": {"message": result}
+            "result": {"message": str(result)}
         })
 
-# Send the tool result back to Gemini
 if tool_results:
 
     final_response = client.interactions.create(
@@ -131,8 +152,8 @@ if tool_results:
         input=tool_results,
         tools=tools,
         system_instruction=(
-            "You are DevTeam AI. Explain the tool result accurately. "
-            "Do not claim success if the tool returned an error."
+            "Explain the tool results accurately. "
+            "Never claim an operation succeeded if it returned an error."
         )
     )
 
@@ -142,18 +163,3 @@ if tool_results:
 else:
     print("\n========= DEVTEAM AI RESPONSE =========")
     print(interaction.output_text)
-
-
-from tools.file_tools import read_file
-
-result = read_file("calculator.py")
-
-print(result)
-
-from tools.file_tools import read_file, list_files
-
-print("\n===== FILE CONTENT =====")
-print(read_file("calculator.py"))
-
-print("\n===== WORKSPACE FILES =====")
-print(list_files())
